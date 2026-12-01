@@ -15,7 +15,7 @@
   --bath: #199e70; /* validado junto de --sleep/--feed; na linha do tempo o banho tem formato próprio (marcador) */
   --night: #1a1f2d; /* sombreado da noite (19h–7h) na linha do tempo */
   --measure: #a07ee8; /* peso e altura; nunca aparece no mesmo gráfico que as outras cores */
-  --colic: #e0609e; /* cólica; na linha do tempo tem formato próprio (traço abaixo da faixa) */
+  --colic: #e0609e; /* cólica; na linha do tempo tem formato próprio (ponto abaixo da faixa) */
   --danger: #e66767;
   --on-color: #0f1115; /* texto sobre botões coloridos */
   --radius: 16px;
@@ -138,12 +138,8 @@ h2 { font-size: 15px; margin: 0 0 8px; font-weight: 600; }
 
 /* Cólica */
 .dot.colic, .sw.colic { background: var(--colic); }
-.sw.colic { height: 5px; vertical-align: 2px; }
+.sw.colic { border-radius: 50%; }
 .btn.primary.colic { background: var(--colic); color: var(--on-color); }
-.card.live.colic { border-color: color-mix(in srgb, var(--colic) 55%, var(--border)); display: flex; flex-direction: column; gap: 8px; }
-.card.live.colic .big-timer { margin: 4px 0; }
-.card.live.colic .label { font-size: 14px; color: var(--text-2); }
-.colic-actions { margin-top: 6px; }
 .bar.colic, .blk.colic { fill: var(--colic); }
 .hrow .fill.colic { background: var(--colic); }
 .hrow.wide-lab { grid-template-columns: 120px 1fr 56px; }

@@ -86,7 +86,7 @@ export function History({ store }: { store: Store }) {
                           {e.heightCm != null ? cm(e.heightCm) : ""}
                           <b>{e.weightG != null ? kg(e.weightG) : ""}</b>
                         </span>
-                      ) : e.kind === "bath" ? (
+                      ) : e.kind === "bath" || e.kind === "colic" ? (
                         <span class="when"><b>{clock(e.start)}</b></span>
                       ) : (
                         <span class="when">

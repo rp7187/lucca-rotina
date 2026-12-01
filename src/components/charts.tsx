@@ -149,8 +149,8 @@ export function Timeline({ entries, days, now, dayName, dayTitle, initialDay = n
                 <rect key={`b${j}`} x={x(b.from) - 2.5} y={y0 - 3} width={5} height={row + 6} rx={2.5} class="blk bath" />
               ))}
               {blocks.filter((b) => b.kind === "colic").map((b, j) => (
-                // cólica: traço logo abaixo da faixa (formato próprio, não se confunde com mamada/sono)
-                <rect key={`c${j}`} x={x(b.from)} y={y0 + row + 1} width={Math.max(3, x(b.to) - x(b.from))} height={4} rx={2} class="blk colic" />
+                // cólica: ponto logo abaixo da faixa, no horário (formato próprio, não se confunde com mamada/sono/banho)
+                <circle key={`c${j}`} cx={x(b.from)} cy={y0 + row + 4} r={3.5} class="blk colic" />
               ))}
             </g>
           );
@@ -164,7 +164,7 @@ export function Timeline({ entries, days, now, dayName, dayTitle, initialDay = n
           <ul>
             {selBlocks.map((b, j) => (
               <li key={j}><span class={`dot ${b.kind}`} />
-                {b.kind === "bath" ? <>Banho {clock(b.entry.start)}</> : <>{b.kind === "feed" ? "Mamada" : b.kind === "colic" ? "Cólica" : "Sono"} {clock(b.entry.start)}–{b.entry.end ? clock(b.entry.end) : "agora"} <span class="muted">({dur((b.entry.end ?? now) - b.entry.start)})</span></>}
+                {b.kind === "bath" || b.kind === "colic" ? <>{b.kind === "bath" ? "Banho" : "Cólica"} {clock(b.entry.start)}</> : <>{b.kind === "feed" ? "Mamada" : "Sono"} {clock(b.entry.start)}–{b.entry.end ? clock(b.entry.end) : "agora"} <span class="muted">({dur((b.entry.end ?? now) - b.entry.start)})</span></>}
               </li>
             ))}
           </ul>

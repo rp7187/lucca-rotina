@@ -192,7 +192,8 @@ export function Stats({ entries, onEdit }: { entries: Entry[]; onEdit: (e: Entry
 
       {/* ---------- Cólicas (só aparece depois da primeira registrada) ---------- */}
       {entries.some((e) => e.kind === "colic") && (
-        <ColicBlock today={today} n={n} days={days} c={c} p={p} info={info} tip={tip} labels={labels} dayTick={dayTick} deltaCount={deltaCount} deltaDur={deltaDur} />
+        <ColicBlock today={today} n={n} days={days} c={c} p={p} info={info} tip={tip} labels={labels} dayTick={dayTick} deltaCount={deltaCount}
+          now={now} last={Math.max(...entries.filter((e) => e.kind === "colic").map((e) => e.start))} />
       )}
 
       {/* ---------- Banho ---------- */}

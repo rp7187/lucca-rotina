@@ -1,22 +1,26 @@
 import type { ComponentChildren } from "preact";
 import { LEVEL_NAME } from "../model";
 import type { DayStats, Summary } from "../stats";
-import { MIN, dur } from "../time";
+import { clock, dayLabel } from "../time";
 import { BarChart, HourBands, bandText } from "./charts";
 import { helpLabel } from "./colic";
 import { Explain, Tile } from "./tiles";
 
 type Tip = (id: string) => { id: string; open: boolean; toggle: () => void };
 const dec = (v: number) => v.toFixed(1).replace(".", ",");
+const plural = (k: number) => (k === 1 ? "cólica" : "cólicas");
+/** Diferença em dias inteiros: "▲ +2", "▼ −1", "igual". */
+const daysDelta = (d: number) => (d === 0 ? <>igual</> : <>{d > 0 ? "▲" : "▼"} <b>{d > 0 ? "+" : "−"}{Math.abs(d)}</b></>);
 
-/** Cólicas no período escolhido (mesma base das outras médias: dias completos, comparação com o período anterior). */
-export function ColicBlock({ today, n, days, c, p, info, tip, labels, dayTick, deltaCount, deltaDur }: {
-  today: boolean; n: number; days: DayStats[]; c: Summary; p: Summary | null; info: string | null; tip: Tip;
-  labels: string[]; dayTick: (i: number) => string | null;
+/**
+ * Cólicas no período escolhido: quantas vezes e quando (registro pontual, sem duração).
+ * Mesma base das outras médias: dias completos, comparação com o período anterior.
+ */
+export function ColicBlock({ today, n, days, c, p, last, now, info, tip, labels, dayTick, deltaCount }: {
+  today: boolean; n: number; days: DayStats[]; c: Summary; p: Summary | null; last: number | null; now: number;
+  info: string | null; tip: Tip; labels: string[]; dayTick: (i: number) => string | null;
   deltaCount: (a: number | null | undefined, b: number | null | undefined) => ComponentChildren;
-  deltaDur: (a: number | null | undefined, b: number | null | undefined) => ComponentChildren;
 }) {
-  const num = (v: number | null) => (v == null ? "—" : today ? String(Math.round(v)) : dec(v));
   const top = c.colicBands.indexOf(Math.max(...c.colicBands));
   const helped = Object.entries(c.colicHelped).sort((a, b) => b[1] - a[1]);
   const levels = ([3, 2, 1] as const).filter((l) => c.colicLevels[l] > 0);
@@ -24,47 +28,51 @@ export function ColicBlock({ today, n, days, c, p, info, tip, labels, dayTick, d
   const headline = !c.colics
     ? (today ? "Nenhuma cólica hoje até agora." : "Nenhuma cólica registrada no período.")
     : today
-      ? <>Hoje teve <b>{c.colics} {c.colics === 1 ? "cólica" : "cólicas"}</b>, somando <b>{dur(c.colicMsPerDay ?? 0)}</b>.</>
-      : <>Teve em média <b>{dec(c.colicsPerDay!)} {c.colicsPerDay === 1 ? "cólica" : "cólicas"} por dia</b>{c.colicDur != null && <> de cerca de <b>{dur(c.colicDur)}</b></>}, somando <b>{dur(c.colicMsPerDay!)} por dia</b>.</>;
+      ? <>Hoje teve <b>{c.colics} {plural(c.colics)}</b>, a última às <b>{clock(last!)}</b>.</>
+      : <>Teve cólica em <b>{c.colicDays} de {c.days} dias</b>, em média <b>{dec(c.colicsPerDay!)} por dia</b>, mais comum <b>{bandText(top)}</b>.</>;
 
   return (
     <section class="block" aria-labelledby="h-colic">
       <div class="block-head"><span class="dot colic" /><h2 id="h-colic">Cólicas</h2></div>
       <p class="headline">{headline}</p>
       <div class="tiles">
-        <Tile {...tip("colic.count")} label={today ? "Cólicas hoje" : "Cólicas por dia"} value={num(c.colicsPerDay)} delta={deltaCount(c.colicsPerDay, p?.colicsPerDay)} />
-        <Tile {...tip("colic.dur")} label="Cada uma dura" value={c.colicDur != null ? dur(c.colicDur) : "—"} delta={deltaDur(c.colicDur, p?.colicDur)} />
-        <Tile {...tip("colic.total")} label={today ? "Tempo hoje" : "Tempo por dia"} value={c.colicMsPerDay ? dur(c.colicMsPerDay) : "—"} delta={deltaDur(c.colicMsPerDay, p?.colicMsPerDay)} />
-        <Tile {...tip("colic.when")} label="Horário mais comum" value={c.colics ? `${top * 3}h–${top * 3 + 3}h` : "—"}
-          sub={c.colics ? `${c.colicBands[top]} de ${c.colics} ${c.colics === 1 ? "cólica" : "cólicas"}` : undefined} />
+        <Tile {...tip("colic.count")} label={today ? "Cólicas hoje" : "Cólicas por dia"} value={c.colicsPerDay == null ? "—" : today ? String(c.colics) : dec(c.colicsPerDay)}
+          delta={deltaCount(c.colicsPerDay, p?.colicsPerDay)} />
+        {today
+          ? <Tile {...tip("colic.last")} label="Última cólica" value={last ? clock(last) : "—"} sub={last ? dayLabel(last, now).toLowerCase() : undefined} />
+          : <Tile {...tip("colic.days")} label="Dias com cólica" value={`${c.colicDays} de ${c.days}`} delta={p ? daysDelta(c.colicDays - p.colicDays) : null} />}
+        {!today && <>
+          <Tile {...tip("colic.when")} label="Horário mais comum" value={c.colics ? `${top * 3}h–${top * 3 + 3}h` : "—"}
+            sub={c.colics ? `${c.colicBands[top]} de ${c.colics} ${plural(c.colics)}` : undefined} />
+          <Tile {...tip("colic.last")} label="Última cólica" value={last ? clock(last) : "—"} sub={last ? dayLabel(last, now).toLowerCase() : undefined} />
+        </>}
       </div>
       <Explain info={info} texts={{
-        "colic.count": [today ? "Cólicas hoje" : "Cólicas por dia", today ? "Quantas cólicas começaram hoje, de 00:00 até agora." : "Total de cólicas do período dividido pelo número de dias."],
-        "colic.dur": ["Cada uma dura", "Tempo médio do início ao fim de uma cólica (as que ainda estão em andamento ficam de fora)."],
-        "colic.total": [today ? "Tempo hoje" : "Tempo por dia", "Soma do tempo de cólica no dia, de 00:00 a 24:00. Uma cólica que passa da meia-noite é dividida entre os dois dias."],
-        "colic.when": ["Horário mais comum", "A faixa de 3 horas em que mais cólicas começaram no período."],
+        "colic.count": [today ? "Cólicas hoje" : "Cólicas por dia", today ? "Quantas cólicas foram registradas hoje, de 00:00 até agora." : "Total de cólicas do período dividido pelo número de dias."],
+        "colic.days": ["Dias com cólica", "Em quantos dias do período houve pelo menos uma cólica."],
+        "colic.when": ["Horário mais comum", "A faixa de 3 horas em que mais cólicas foram registradas no período."],
+        "colic.last": ["Última cólica", "Horário da cólica registrada mais recentemente."],
       }} />
 
-      {!today && c.colics + (days[days.length - 1]?.colics ?? 0) > 0 && (
+      {!today && c.colics + days[days.length - 1].colics.length > 0 && (
         <section class="card">
-          <h3>Tempo de cólica por dia</h3>
-          <p class="sub">Em minutos, somando todas as cólicas do dia.</p>
-          <BarChart key={n} values={days.map((d) => Math.round(d.colicMs / MIN))} labels={labels} ticks={dayTick} unit="n" color="colic" partialLast showValues={n <= 7}
-            short={(v) => String(v)} format={(v) => `${dur(v * MIN)} de cólica`} average={c.colicMsPerDay != null ? c.colicMsPerDay / MIN : null} formatAverage={(v) => `${dur(v * MIN)} por dia`} />
+          <h3>Cólicas por dia</h3>
+          <BarChart key={n} values={days.map((d) => d.colics.length)} labels={labels} ticks={dayTick} unit="n" color="colic" partialLast showValues={n <= 7}
+            short={(v) => String(v)} format={(v) => `${v} ${plural(v)}`} average={c.colicsPerDay} formatAverage={(v) => `${dec(v)} por dia`} />
         </section>
       )}
 
       {c.colics > 0 && <>
         <section class="card">
           <h3>Horário das cólicas</h3>
-          <p class="sub">Quantas cólicas começaram em cada faixa de 3 horas {today ? "hoje" : "no período"}. Mais cólicas <b>{bandText(top)}</b>.</p>
+          <p class="sub">Quantas cólicas foram registradas em cada faixa de 3 horas {today ? "hoje" : "no período"}.</p>
           <HourBands values={c.colicBands} format={(v) => String(v)} color="colic" />
         </section>
 
         <section class="card">
           <h3>O que ajudou</h3>
           {helped.length ? <>
-            <p class="sub">Quantas vezes cada opção foi marcada, em {c.colics} {c.colics === 1 ? "cólica" : "cólicas"}.</p>
+            <p class="sub">Quantas vezes cada opção foi marcada, em {c.colics} {plural(c.colics)}.</p>
             <div class="hbars">
               {helped.map(([h, k], i) => (
                 <div key={h} class={`hrow wide-lab ${i === 0 ? "top" : ""}`}>
