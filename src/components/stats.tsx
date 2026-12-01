@@ -3,6 +3,7 @@ import { Explain, Tile } from "./tiles";
 import { useNow } from "../hooks";
 import type { Draft, Entry } from "../model";
 import { GrowthBlock } from "./growth-block";
+import { ColicBlock } from "./colic-block";
 import { computeStats, mean } from "../stats";
 import { HOUR, MIN, clock, dayLabel, dur, pad, shortDay, startOfDay } from "../time";
 import { BarChart, HourBands, SideSplit, Timeline, bandText } from "./charts";
@@ -188,6 +189,11 @@ export function Stats({ entries, onEdit }: { entries: Entry[]; onEdit: (e: Entry
             dayName={(d) => (d === todayStart ? "hoje" : n <= 7 ? weekday(d) : `${weekday(d)} ${new Date(d).getDate()}`)} />
         </section>
       </section>
+
+      {/* ---------- Cólicas (só aparece depois da primeira registrada) ---------- */}
+      {entries.some((e) => e.kind === "colic") && (
+        <ColicBlock today={today} n={n} days={days} c={c} p={p} info={info} tip={tip} labels={labels} dayTick={dayTick} deltaCount={deltaCount} deltaDur={deltaDur} />
+      )}
 
       {/* ---------- Banho ---------- */}
       <section class="block" aria-labelledby="h-bath">

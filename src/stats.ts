@@ -1,4 +1,4 @@
-import { entryEnd, feedDur, sideDur, type Bath, type Entry, type Feed, type Sleep } from "./model";
+import { entryEnd, feedDur, sideDur, type Bath, type Colic, type ColicLevel, type Entry, type Feed, type Sleep } from "./model";
 import { HOUR, addDays, startOfDay } from "./time";
 
 /** Intervalos maiores que isso são tratados como "sem registro" (não entram nas médias). */
@@ -21,6 +21,12 @@ export type DayStats = {
   longest: Longest | null; // maior sono iniciado no dia
   wakeWindows: number[]; // fim de um sono → início do próximo
   baths: number[]; // horários dos banhos
+  colics: number; // cólicas iniciadas no dia
+  colicMs: number; // tempo de cólica dentro do dia
+  colicDurs: number[]; // duração de cada cólica terminada que começou no dia
+  colicBands: number[]; // cólicas iniciadas em cada faixa de 3h
+  colicLevels: Record<ColicLevel, number>;
+  colicHelped: Record<string, number>; // quantas cólicas marcaram cada opção de "o que ajudou"
 };
 
 export type Summary = {
@@ -38,9 +44,16 @@ export type Summary = {
   bathTimes: number[];
   leftMs: number;
   rightMs: number;
+  colics: number; // total de cólicas no período
+  colicsPerDay: number | null;
+  colicMsPerDay: number | null;
+  colicDur: number | null; // duração média de uma cólica
+  colicBands: number[]; // total por faixa de 3h no período
+  colicLevels: Record<ColicLevel, number>;
+  colicHelped: Record<string, number>;
 };
 
-type Split = { feeds: Feed[]; sleeps: Sleep[]; baths: Bath[] };
+type Split = { feeds: Feed[]; sleeps: Sleep[]; baths: Bath[]; colics: Colic[] };
 
 const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
 export const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
@@ -51,17 +64,30 @@ function split(entries: Entry[]): Split {
     feeds: entries.filter((e): e is Feed => e.kind === "feed").sort(byStart),
     sleeps: entries.filter((e): e is Sleep => e.kind === "sleep").sort(byStart),
     baths: entries.filter((e): e is Bath => e.kind === "bath").sort(byStart),
+    colics: entries.filter((e): e is Colic => e.kind === "colic").sort(byStart),
   };
 }
 
 /** Números de um dia. `cut` recorta o dia num horário (usado para comparar "hoje até agora" com "ontem até a mesma hora"). */
-function dayStats({ feeds, sleeps, baths }: Split, day: number, now: number, cut = Infinity): DayStats {
+function dayStats({ feeds, sleeps, baths, colics }: Split, day: number, now: number, cut = Infinity): DayStats {
   const dayEnd = addDays(day, 1);
   const end = Math.min(dayEnd, cut, now);
   const d: DayStats = {
     day, partial: end < dayEnd, feeds: 0, feedMs: 0, leftMs: 0, rightMs: 0, intervals: [], bands: Array(8).fill(0),
     sleepMs: 0, sleeps: 0, sleepDurs: [], longest: null, wakeWindows: [], baths: [],
+    colics: 0, colicMs: 0, colicDurs: [], colicBands: Array(8).fill(0), colicLevels: { 1: 0, 2: 0, 3: 0 }, colicHelped: {},
   };
+
+  for (const c of colics) {
+    const cEnd = Math.min(entryEnd(c, now), cut);
+    d.colicMs += overlap(c.start, cEnd, day, end);
+    if (c.start < day || c.start >= end) continue;
+    d.colics++;
+    if (c.end !== null && c.end <= cut) d.colicDurs.push(cEnd - c.start);
+    d.colicBands[Math.floor(new Date(c.start).getHours() / 3)]++;
+    if (c.level) d.colicLevels[c.level]++;
+    for (const h of c.helped ?? []) d.colicHelped[h] = (d.colicHelped[h] ?? 0) + 1;
+  }
 
   feeds.forEach((f, i) => {
     if (f.start < day || f.start >= end) return;
@@ -115,6 +141,16 @@ function summarize(days: DayStats[]): Summary {
     bathTimes: days.flatMap((d) => d.baths),
     leftMs: sum((d) => d.leftMs),
     rightMs: sum((d) => d.rightMs),
+    colics: sum((d) => d.colics),
+    colicsPerDay: perDay((d) => d.colics),
+    colicMsPerDay: perDay((d) => d.colicMs),
+    colicDur: mean(days.flatMap((d) => d.colicDurs)),
+    colicBands: Array.from({ length: 8 }, (_, i) => sum((d) => d.colicBands[i])),
+    colicLevels: { 1: sum((d) => d.colicLevels[1]), 2: sum((d) => d.colicLevels[2]), 3: sum((d) => d.colicLevels[3]) },
+    colicHelped: days.reduce<Record<string, number>>((acc, d) => {
+      for (const [k, v] of Object.entries(d.colicHelped)) acc[k] = (acc[k] ?? 0) + v;
+      return acc;
+    }, {}),
   };
 }
 
@@ -128,7 +164,9 @@ function summarize(days: DayStats[]): Summary {
 export function computeStats(entries: Entry[], now: number, nDays: number) {
   const sp = split(entries);
   const today = startOfDay(now);
-  const firstRecord = entries.length ? startOfDay(Math.min(...entries.map((e) => e.start))) : today;
+  // Início do uso do app: medições ficam de fora (a do nascimento costuma ser bem anterior ao primeiro registro).
+  const daily = entries.filter((e) => e.kind !== "measure");
+  const firstRecord = daily.length ? startOfDay(Math.min(...daily.map((e) => e.start))) : today;
   const range = (from: number) => Array.from({ length: nDays }, (_, i) => dayStats(sp, addDays(from, i), now));
 
   let cur: DayStats[], prev: DayStats[], days: DayStats[];

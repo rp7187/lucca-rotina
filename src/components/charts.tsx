@@ -11,7 +11,7 @@ import { dayBlocks } from "../stats";
 
 /** Escala "redonda" do eixo vertical: até 4 divisões, com folga em cima para o valor escrito na barra. */
 function niceScale(vmax: number, unit: "h" | "n") {
-  const steps = unit === "h" ? [1, 2, 3, 4, 6, 8] : [1, 2, 5, 10, 20];
+  const steps = unit === "h" ? [1, 2, 3, 4, 6, 8] : [1, 2, 5, 10, 20, 30, 60];
   const step = steps.find((s) => Math.ceil(vmax / s) <= 4) ?? steps[steps.length - 1];
   let max = Math.max(step, Math.ceil(vmax / step) * step);
   if (max < vmax * 1.12) max += step;
@@ -26,7 +26,7 @@ type BarProps = {
   short: (v: number) => string; // valor escrito em cima da barra
   format: (v: number) => string; // valor no detalhe ao tocar
   formatAverage: (v: number) => string;
-  color: "sleep" | "feed";
+  color: "sleep" | "feed" | "colic";
   average?: number | null;
   partialLast?: boolean; // última barra = hoje (dia em curso)
   showValues?: boolean;
@@ -86,7 +86,7 @@ export function BarChart({ values, labels, ticks, unit, short, format, formatAve
 const BAND_NAME = ["madrugada", "madrugada", "manhã", "manhã", "tarde", "tarde", "noite", "noite"];
 
 /** Mamadas por faixa de 3h, em barras horizontais com o número ao lado. */
-export function HourBands({ values, format }: { values: number[]; format: (v: number) => string }) {
+export function HourBands({ values, format, color = "feed" }: { values: number[]; format: (v: number) => string; color?: "feed" | "colic" }) {
   const max = Math.max(1e-9, ...values);
   const top = values.indexOf(Math.max(...values));
   return (
@@ -94,7 +94,7 @@ export function HourBands({ values, format }: { values: number[]; format: (v: nu
       {values.map((v, i) => (
         <div key={i} class={`hrow ${i === top && v ? "top" : ""}`}>
           <span class="lab">{pad(i * 3)}h–{pad(i * 3 + 3)}h<small>{BAND_NAME[i]}</small></span>
-          <span class="track"><span class="fill" style={{ width: `${(v / max) * 100}%` }} /></span>
+          <span class="track"><span class={`fill ${color}`} style={{ width: `${(v / max) * 100}%` }} /></span>
           <span class="num">{format(v)}</span>
         </div>
       ))}
@@ -148,11 +148,15 @@ export function Timeline({ entries, days, now, dayName, dayTitle, initialDay = n
                 // banho: marcador fino mais alto que a faixa (formato diferente dos blocos de sono/mamada)
                 <rect key={`b${j}`} x={x(b.from) - 2.5} y={y0 - 3} width={5} height={row + 6} rx={2.5} class="blk bath" />
               ))}
+              {blocks.filter((b) => b.kind === "colic").map((b, j) => (
+                // cólica: traço logo abaixo da faixa (formato próprio, não se confunde com mamada/sono)
+                <rect key={`c${j}`} x={x(b.from)} y={y0 + row + 1} width={Math.max(3, x(b.to) - x(b.from))} height={4} rx={2} class="blk colic" />
+              ))}
             </g>
           );
         })}
       </svg>
-      <Legend items={[["sleep", "Sono"], ["feed", "Mamada"], ["bath", "Banho"], ["night", "Noite (19h–7h)"]]} />
+      <Legend items={[["sleep", "Sono"], ["feed", "Mamada"], ["bath", "Banho"], ...(entries.some((e) => e.kind === "colic") ? [["colic", "Cólica"] as [string, string]] : []), ["night", "Noite (19h–7h)"]]} />
       {sel !== null && (
         <div class="day-detail">
           <b>{dayTitle(sel)}</b>
@@ -160,7 +164,7 @@ export function Timeline({ entries, days, now, dayName, dayTitle, initialDay = n
           <ul>
             {selBlocks.map((b, j) => (
               <li key={j}><span class={`dot ${b.kind}`} />
-                {b.kind === "bath" ? <>Banho {clock(b.entry.start)}</> : <>{b.kind === "feed" ? "Mamada" : "Sono"} {clock(b.entry.start)}–{b.entry.end ? clock(b.entry.end) : "agora"} <span class="muted">({dur((b.entry.end ?? now) - b.entry.start)})</span></>}
+                {b.kind === "bath" ? <>Banho {clock(b.entry.start)}</> : <>{b.kind === "feed" ? "Mamada" : b.kind === "colic" ? "Cólica" : "Sono"} {clock(b.entry.start)}–{b.entry.end ? clock(b.entry.end) : "agora"} <span class="muted">({dur((b.entry.end ?? now) - b.entry.start)})</span></>}
               </li>
             ))}
           </ul>

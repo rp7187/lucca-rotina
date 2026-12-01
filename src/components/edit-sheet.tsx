@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Store } from "../app";
-import { KIND_NAME, SIDE_NAME, TAG_NAME, other, segmentsFromForm, sideDur, uid, type Draft, type Entry, type Measure, type MeasureTag, type Side } from "../model";
+import { KIND_NAME, SIDE_NAME, TAG_NAME, other, segmentsFromForm, sideDur, uid, type Colic, type ColicLevel, type Draft, type Entry, type Measure, type MeasureTag, type Side } from "../model";
+import { HelpPicker, LevelPicker } from "./colic";
 import { cm, fromDateInput, kg, measuresOf, parseHeight, parseWeight, toDateInput } from "../growth";
 import { MIN, fromLocalInput, startOfDay, toLocalInput } from "../time";
 
@@ -11,9 +12,68 @@ export function EditSheet({ store, entry, onClose }: { store: Store; entry: Entr
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
-  return entry.kind === "measure"
-    ? <MeasureSheet store={store} entry={entry as Measure | Draft} onClose={onClose} />
+  return entry.kind === "measure" ? <MeasureSheet store={store} entry={entry as Measure | Draft} onClose={onClose} />
+    : entry.kind === "colic" ? <ColicSheet store={store} entry={entry as Colic | Draft} onClose={onClose} />
     : <EventSheet store={store} entry={entry} onClose={onClose} />;
+}
+
+/** Cólica: início, fim, intensidade, o que ajudou e observação (os três últimos opcionais). */
+function ColicSheet({ store, entry, onClose }: { store: Store; entry: Colic | Draft; onClose: () => void }) {
+  const existing = "id" in entry ? entry : null;
+  const active = existing?.end === null;
+  const now = Date.now();
+  const [start, setStart] = useState(toLocalInput(existing?.start ?? now - 30 * MIN));
+  const [end, setEnd] = useState(toLocalInput(existing?.end ?? now));
+  const [level, setLevel] = useState<ColicLevel | undefined>(existing?.level);
+  const [helped, setHelped] = useState<string[]>(existing?.helped ?? []);
+  const [note, setNote] = useState(existing?.note ?? "");
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(ev: Event) {
+    ev.preventDefault();
+    const s = fromLocalInput(start);
+    if (s === null) return setError("Informe o início.");
+    if (s > Date.now() + MIN) return setError("O início não pode ser no futuro.");
+    let e: number | null = null;
+    if (!active) {
+      e = fromLocalInput(end);
+      if (e === null || e <= s) return setError("O fim precisa ser depois do início.");
+      if (e - s > 12 * 3_600_000) return setError("Cólica acima de 12 horas: confira as datas.");
+    }
+    const c: Colic = { id: existing?.id ?? uid(), kind: "colic", start: s, end: e };
+    if (level) c.level = level;
+    if (helped.length) c.helped = helped;
+    if (note.trim()) c.note = note.trim();
+    await store.save(c);
+    onClose();
+  }
+
+  return (
+    <Shell onClose={onClose} onSubmit={submit}>
+      <h2 id="sheet-title">{existing ? "Editar" : "Lançar"} cólica</h2>
+      <label>Início<input type="datetime-local" value={start} onInput={(e) => setStart(e.currentTarget.value)} required /></label>
+      {active
+        ? <p class="muted small">Em andamento: o fim é marcado no botão "Passou", na aba Agora.</p>
+        : <label>Fim<input type="datetime-local" value={end} onInput={(e) => setEnd(e.currentTarget.value)} required /></label>}
+      <span class="label">Intensidade <span class="muted">(opcional)</span></span>
+      <LevelPicker value={level} onChange={setLevel} />
+      <span class="label">O que ajudou <span class="muted">(opcional)</span></span>
+      <HelpPicker value={helped} onChange={setHelped} />
+      <label>Observação <span class="muted">(opcional)</span>
+        <input type="text" value={note} maxLength={200} placeholder="Ex.: remédio, o que comeu, gases" onInput={(e) => setNote(e.currentTarget.value)} />
+      </label>
+      {error && <p class="error" role="alert">{error}</p>}
+      <div class="actions">
+        {existing && (
+          <button type="button" class="btn ghost danger" onClick={async () => {
+            if (confirm("Apagar esta cólica?")) { await store.remove(existing.id); onClose(); }
+          }}>Apagar</button>
+        )}
+        <button type="button" class="btn ghost" onClick={onClose}>Cancelar</button>
+        <button type="submit" class="btn primary colic">Salvar</button>
+      </div>
+    </Shell>
+  );
 }
 
 function Shell({ onClose, onSubmit, children }: { onClose: () => void; onSubmit: (ev: Event) => void; children: preact.ComponentChildren }) {

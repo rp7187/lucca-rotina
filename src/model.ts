@@ -22,12 +22,24 @@ export type MeasureTag = "birth" | "discharge";
  */
 export type Measure = { id: string; kind: "measure"; start: number; end: number; weightG?: number; heightCm?: number; tag?: MeasureTag };
 
-export type Entry = Feed | Sleep | Bath | Measure;
+/** Intensidade da cólica: 1 leve, 2 moderada, 3 forte. */
+export type ColicLevel = 1 | 2 | 3;
+export const LEVEL_NAME: Record<ColicLevel, string> = { 1: "Leve", 2: "Moderada", 3: "Forte" };
+/** Opções de "o que ajudou" (texto gravado no registro; novas opções podem ser adicionadas, nunca renomeadas). */
+export const COLIC_HELP = ["colo", "massagem", "compressa morna", "posição", "mamada", "chupeta", "banho", "remédio"] as const;
+
+/**
+ * Cólica / crise de choro. `end === null` = em andamento. Adicionado depois da v1 — tipo novo, os antigos não mudam.
+ * Intensidade, o que ajudou e observação são opcionais.
+ */
+export type Colic = { id: string; kind: "colic"; start: number; end: number | null; level?: ColicLevel; helped?: string[]; note?: string };
+
+export type Entry = Feed | Sleep | Bath | Measure | Colic;
 
 /** Registro novo ainda sem dados (abre o formulário). `tag` só para medição. */
 export type Draft = { kind: Entry["kind"]; tag?: MeasureTag };
 
-export const KIND_NAME: Record<Entry["kind"], string> = { feed: "mamada", sleep: "soneca", bath: "banho", measure: "medição" };
+export const KIND_NAME: Record<Entry["kind"], string> = { feed: "mamada", sleep: "soneca", bath: "banho", measure: "medição", colic: "cólica" };
 export const TAG_NAME: Record<MeasureTag, string> = { birth: "Nascimento", discharge: "Alta do hospital" };
 
 export const SIDE_NAME: Record<Side, string> = { E: "Esquerdo", D: "Direito" };
@@ -75,6 +87,11 @@ export function isEntry(x: unknown): x is Entry {
   if (!okTimes) return false;
   if (e.kind === "sleep") return true;
   if (e.kind === "bath") return typeof e.end === "number";
+  if (e.kind === "colic") {
+    return (e.level === undefined || e.level === 1 || e.level === 2 || e.level === 3) &&
+      (e.helped === undefined || (Array.isArray(e.helped) && e.helped.every((h) => typeof h === "string"))) &&
+      (e.note === undefined || typeof e.note === "string");
+  }
   if (e.kind === "measure") {
     const optNum = (v: unknown) => v === undefined || (typeof v === "number" && v > 0);
     return typeof e.end === "number" && optNum(e.weightG) && optNum(e.heightCm) &&

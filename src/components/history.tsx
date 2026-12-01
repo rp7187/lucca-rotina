@@ -3,10 +3,11 @@ import type { Store } from "../app";
 import { useNow } from "../hooks";
 import { TAG_NAME, entryEnd, feedDur, sideDur, sidesLabel, type Entry, type Feed } from "../model";
 import { cm, kg } from "../growth";
+import { colicDetail } from "./colic";
 import { HOUR, addDays, clock, dayLabel, dur, startOfDay } from "../time";
 
 type Filter = "all" | Entry["kind"];
-const FILTERS: [Filter, string][] = [["all", "Tudo"], ["feed", "Mamadas"], ["sleep", "Sono"], ["bath", "Banho"], ["measure", "Medidas"]];
+const FILTERS: [Filter, string][] = [["all", "Tudo"], ["feed", "Mamadas"], ["sleep", "Sono"], ["colic", "Cólicas"], ["bath", "Banho"], ["measure", "Medidas"]];
 
 export function History({ store }: { store: Store }) {
   const now = useNow(30_000);
@@ -40,6 +41,7 @@ export function History({ store }: { store: Store }) {
           <div class="actions">
             <button type="button" class="btn small ghost" onClick={() => add("feed")}><span class="dot feed" /> Mamada</button>
             <button type="button" class="btn small ghost" onClick={() => add("sleep")}><span class="dot sleep" /> Sono</button>
+            <button type="button" class="btn small ghost" onClick={() => add("colic")}><span class="dot colic" /> Cólica</button>
             <button type="button" class="btn small ghost" onClick={() => add("bath")}><span class="dot bath" /> Banho</button>
             <button type="button" class="btn small ghost" onClick={() => add("measure")}><span class="dot measure" /> Peso/altura</button>
           </div>
@@ -68,7 +70,8 @@ export function History({ store }: { store: Store }) {
                     <button type="button" class="item" onClick={() => store.edit(e)}>
                       <span class={`dot ${e.kind}`} />
                       <span class="what">
-                        {e.kind === "feed" ? `Mamada · ${sidesLabel(e)}` : e.kind === "bath" ? "Banho" : e.kind === "measure" ? (e.tag ? `Medição · ${TAG_NAME[e.tag]}` : "Medição") : "Sono"}
+                        {e.kind === "feed" ? `Mamada · ${sidesLabel(e)}` : e.kind === "bath" ? "Banho" : e.kind === "measure" ? (e.tag ? `Medição · ${TAG_NAME[e.tag]}` : "Medição") : e.kind === "colic" ? "Cólica" : "Sono"}
+                        {e.kind === "colic" && colicDetail(e) && <small class="muted">{colicDetail(e)}</small>}
                         {e.kind === "feed" && (
                           <small class="muted">
                             {[
@@ -111,11 +114,13 @@ function DaySummary({ entries, list, day, now }: { entries: Entry[]; list: Entry
   const end = addDays(day, 1);
   const nFeeds = list.filter((e) => e.kind === "feed").length;
   const nBaths = list.filter((e) => e.kind === "bath").length;
+  const nColics = list.filter((e) => e.kind === "colic").length;
   const sleepMs = entries.reduce((s, e) => s + (e.kind === "sleep" ? Math.max(0, Math.min(entryEnd(e, now), end) - Math.max(e.start, day)) : 0), 0);
   const parts = [
     `${nFeeds} ${nFeeds === 1 ? "mamada" : "mamadas"}`,
     `${dur(sleepMs)} de sono`,
     ...(nBaths ? [`${nBaths} ${nBaths === 1 ? "banho" : "banhos"}`] : []),
+    ...(nColics ? [`${nColics} ${nColics === 1 ? "cólica" : "cólicas"}`] : []),
   ];
   return <span class="day-sum">{parts.join(" · ")}</span>;
 }
